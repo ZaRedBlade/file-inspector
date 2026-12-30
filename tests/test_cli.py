@@ -1,0 +1,56 @@
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(*args):
+    return subprocess.run(
+        [sys.executable, "-m", "finspect", *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+
+
+class CliTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+
+    def write(self, name, payload):
+        path = self.dir / name
+        path.write_bytes(payload)
+        return path
+
+    def test_identifies_a_png(self):
+        path = self.write("pixel.png", b"\x89PNG\r\n\x1a\n" + b"\0" * 40)
+        result = run("identify", str(path))
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("PNG image", result.stdout)
+        self.assertIn("at offset 0", result.stdout)
+
+    def test_unknown_file_exits_two(self):
+        path = self.write("notes.txt", b"plain text, no magic")
+        result = run("identify", str(path))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("unknown", result.stdout)
+
+    def test_missing_file_exits_one_and_says_so(self):
+        result = run("identify", str(self.dir / "missing.bin"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no such file", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_directory_exits_one(self):
+        result = run("identify", str(self.dir))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("is a directory", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
