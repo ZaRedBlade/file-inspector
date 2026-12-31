@@ -13,12 +13,12 @@ $ python3 -m finspect identify /bin/ls
 
 Python 3.9 and up, standard library only, nothing to install.
 
-## Day 1
+## What works so far
 
-This is the first commit of a seven-day build. What works right now: it opens a file, reads
-the first 32 KB, and matches them against 55 signatures. Where the magic number is not the
-whole story it reads header fields instead: ELF class, byte order, object type and machine;
-the PE machine type at `e_lfanew`; the DEX format version; the Java class version.
+`identify` opens a file, reads the first 32 KB, and matches them against 55 signatures.
+Where the magic number is not the whole story it reads header fields instead: ELF class,
+byte order, object type and machine; the PE machine type at `e_lfanew`; the DEX format
+version; the Java class version.
 
 ```
 $ python3 -m finspect identify notes.txt
@@ -27,8 +27,19 @@ notes.txt
   format  unknown: no signature matched the first 6 bytes
 ```
 
-Exit codes: 0 identified, 2 not identified, 1 could not read the file. It is meant to be
-called from a script as much as by hand.
+`hash` reads the whole file once, in 1 MB blocks, and reports MD5 and SHA256. Memory use
+does not change with file size.
+
+```
+$ python3 -m finspect hash /bin/ls
+/bin/ls
+  size    138216 bytes
+  md5     95f5b7f398fe64a91da476b136356981
+  sha256  f32928d242847a04a474f71e23e65e6e35414cd7fc2cf29aaba12e6b39a26442
+```
+
+`--algo sha256` takes one algorithm instead of both. Exit codes: 0 done, 2 not identified,
+1 could not read the file. It is meant to be called from a script as much as by hand.
 
 ## Why the head and not the file
 
@@ -36,6 +47,17 @@ A 4 GB disk image and a 6-byte text file cost the same to identify, because only
 block is read. The same reason is why a FIFO or a device node is refused instead of opened:
 reading one can block forever, and no format hides in the second megabyte that the first
 block does not already announce.
+
+## Two hashes, two jobs
+
+MD5 is a name, not a check. Every malware report, vendor lookup and sandbox result is keyed
+by it, so it is the fastest way to ask "has anyone seen this file before", and that is what
+it is here for. It is also broken: collisions are cheap to produce, so a matching MD5 says
+nothing about whether two files are the same. SHA256 is the one to compare against, to
+verify a download, or to cite in a writeup.
+
+Neither hash says a file is safe. A file can be malicious with a hash nobody has seen before,
+which is the whole reason the next layers exist.
 
 ## Where it can be wrong
 
@@ -54,7 +76,7 @@ block does not already announce.
 | Day | What lands |
 | --- | --- |
 | 1 | head reading, signature table, `identify` (done, 30 Dec) |
-| 2 | MD5 and SHA256, streamed so file size does not matter |
+| 2 | MD5 and SHA256, streamed so file size does not matter (done, 31 Dec) |
 | 3 | metadata: timestamps, mode, owner, size on disk |
 | 4 | strings: ASCII and UTF-16LE, minimum length, offsets |
 | 5 | entropy: whole file and per block, to spot packed or encrypted content |
@@ -67,7 +89,7 @@ The dates are the plan, not a promise. A day that slips moves the rest.
 
 ```
 $ python3 -m unittest discover -s tests -t .
-Ran 31 tests in 0.15s
+Ran 42 tests in 0.45s
 OK
 ```
 

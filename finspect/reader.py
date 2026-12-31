@@ -1,11 +1,12 @@
-"""Getting the head of a file without trusting it.
+"""Getting at a file without trusting it.
 
-Nothing here reads a file past the first block. A file that is 4 GB and a file
-that is 4 bytes cost the same to look at, and a FIFO or a device node is refused
-instead of being opened and waited on forever.
+Two ways in, both of which refuse the same things: a directory, a device node, a
+FIFO that would block forever, or a file the user cannot read. `read_head` stops
+after the first block; `open_regular` hands back a handle for a full pass.
 """
 
 import stat
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,7 +16,7 @@ HEAD_SIZE = 0x8000 + 16
 
 
 class InspectError(Exception):
-    """Something stopped us before we could name the file."""
+    """Something stopped us before we could read the file."""
 
 
 class NotAFileError(InspectError):
@@ -33,12 +34,9 @@ class Head:
     data: bytes
 
 
-def read_head(path, size=HEAD_SIZE):
-    """Return the first `size` bytes of `path` plus its real size on disk."""
-    target = Path(path).expanduser()
-
+def _stat(target):
     try:
-        info = target.stat()
+        return target.stat()
     except FileNotFoundError:
         raise NotAFileError("no such file: %s" % target)
     except PermissionError:
@@ -46,11 +44,20 @@ def read_head(path, size=HEAD_SIZE):
     except OSError as exc:
         raise UnreadableError("cannot stat %s: %s" % (target, exc.strerror or exc))
 
+
+def _regular_file(path):
+    target = Path(path).expanduser()
+    info = _stat(target)
     if stat.S_ISDIR(info.st_mode):
         raise NotAFileError("%s is a directory" % target)
     if not stat.S_ISREG(info.st_mode):
         raise NotAFileError("%s is not a regular file" % target)
+    return target, info
 
+
+def read_head(path, size=HEAD_SIZE):
+    """Return the first `size` bytes of `path` plus its real size on disk."""
+    target, info = _regular_file(path)
     try:
         with target.open("rb") as handle:
             data = handle.read(size)
@@ -58,5 +65,20 @@ def read_head(path, size=HEAD_SIZE):
         raise UnreadableError("no permission to read %s" % target)
     except OSError as exc:
         raise UnreadableError("cannot read %s: %s" % (target, exc.strerror or exc))
-
     return Head(path=target, size=info.st_size, data=data)
+
+
+@contextmanager
+def open_regular(path):
+    """Open `path` for a full read, refusing anything that is not a regular file."""
+    target, _info = _regular_file(path)
+    try:
+        handle = target.open("rb")
+    except PermissionError:
+        raise UnreadableError("no permission to read %s" % target)
+    except OSError as exc:
+        raise UnreadableError("cannot read %s: %s" % (target, exc.strerror or exc))
+    try:
+        yield handle
+    finally:
+        handle.close()

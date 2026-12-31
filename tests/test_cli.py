@@ -46,6 +46,27 @@ class CliTests(unittest.TestCase):
         self.assertIn("no such file", result.stderr)
         self.assertEqual(result.stdout, "")
 
+    def test_hashes_a_file(self):
+        path = self.write("abc.bin", b"abc")
+        result = run("hash", str(path))
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("900150983cd24fb0d6963f7d28e17f72", result.stdout)
+        self.assertIn("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                      result.stdout)
+
+    def test_hash_takes_one_algorithm(self):
+        path = self.write("abc.bin", b"abc")
+        result = run("hash", str(path), "--algo", "md5")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("md5", result.stdout)
+        self.assertNotIn("sha256", result.stdout)
+
+    def test_hash_rejects_an_unknown_algorithm(self):
+        path = self.write("abc.bin", b"abc")
+        result = run("hash", str(path), "--algo", "crc32")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("unknown hash algorithm", result.stderr)
+
     def test_directory_exits_one(self):
         result = run("identify", str(self.dir))
         self.assertEqual(result.returncode, 1)

@@ -1,8 +1,9 @@
-"""The command line: one verb so far."""
+"""The command line: identify a file, or hash it."""
 
 import argparse
 import sys
 
+from .hashing import ALGORITHMS, hash_file
 from .reader import InspectError, read_head
 from .signatures import identify
 
@@ -17,6 +18,14 @@ def build_parser():
     show = commands.add_parser("identify", help="name the format of a file")
     show.add_argument("path", help="file to look at")
     show.add_argument("--all", action="store_true", help="show every signature that matched")
+
+    digest = commands.add_parser("hash", help="MD5 and SHA256 of a file")
+    digest.add_argument("path", help="file to hash")
+    digest.add_argument(
+        "--algo",
+        default=",".join(ALGORITHMS),
+        help="comma separated algorithms, default %s" % ",".join(ALGORITHMS),
+    )
     return parser
 
 
@@ -45,8 +54,32 @@ def _identify(args):
     return 0
 
 
+def _hash(args):
+    algorithms = [name.strip().lower() for name in args.algo.split(",") if name.strip()]
+    if not algorithms:
+        print("finspect: no algorithm given", file=sys.stderr)
+        return 1
+
+    try:
+        read, digests = hash_file(args.path, algorithms=algorithms)
+    except ValueError as exc:
+        print("finspect: %s" % exc, file=sys.stderr)
+        return 1
+    except InspectError as exc:
+        print("finspect: %s" % exc, file=sys.stderr)
+        return 1
+
+    print(args.path)
+    print("  size    %d bytes" % read)
+    for name in algorithms:
+        print("  %-7s %s" % (name, digests[name]))
+    return 0
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.command == "identify":
         return _identify(args)
+    if args.command == "hash":
+        return _hash(args)
     return 1
