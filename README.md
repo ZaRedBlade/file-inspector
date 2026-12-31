@@ -11,7 +11,7 @@ $ python3 -m finspect identify /bin/ls
   magic   7f454c46 at offset 0
 ```
 
-Python 3.9 and up, standard library only, nothing to install.
+Standard library only, nothing to install. Tested on Python 3.10, the version on the machine this was built on.
 
 ## What works so far
 
