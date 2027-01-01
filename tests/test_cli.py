@@ -67,6 +67,18 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("unknown hash algorithm", result.stderr)
 
+    def test_meta_reports_the_filesystem_view(self):
+        path = self.write("meta.bin", b"12345")
+        result = run("meta", str(path))
+        self.assertEqual(result.returncode, 0)
+        for label in ("size", "on disk", "mode", "owner", "mtime", "ctime"):
+            self.assertIn(label, result.stdout)
+
+    def test_meta_refuses_a_directory(self):
+        result = run("meta", str(self.dir))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("is a directory", result.stderr)
+
     def test_directory_exits_one(self):
         result = run("identify", str(self.dir))
         self.assertEqual(result.returncode, 1)

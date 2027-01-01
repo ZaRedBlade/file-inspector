@@ -4,6 +4,7 @@ import argparse
 import sys
 
 from .hashing import ALGORITHMS, hash_file
+from .metadata import describe_blocks, format_time, human_size, read_metadata
 from .reader import InspectError, read_head
 from .signatures import identify
 
@@ -26,6 +27,8 @@ def build_parser():
         default=",".join(ALGORITHMS),
         help="comma separated algorithms, default %s" % ",".join(ALGORITHMS),
     )
+    info = commands.add_parser("meta", help="what the filesystem says about a file")
+    info.add_argument("path", help="file to look at")
     return parser
 
 
@@ -76,10 +79,32 @@ def _hash(args):
     return 0
 
 
+def _meta(args):
+    try:
+        meta = read_metadata(args.path)
+    except InspectError as exc:
+        print("finspect: %s" % exc, file=sys.stderr)
+        return 1
+
+    print(meta.path)
+    print("  size    %d bytes (%s)" % (meta.size, human_size(meta.size)))
+    print("  on disk %s" % describe_blocks(meta))
+    print("  mode    %04o %s" % (meta.permissions, meta.mode_string))
+    print("  owner   %s:%s (%d:%d)" % (meta.owner, meta.group, meta.uid, meta.gid))
+    print("  inode   %d on device %d, %d link%s"
+          % (meta.inode, meta.device, meta.links, "" if meta.links == 1 else "s"))
+    print("  mtime   %s" % format_time(meta.mtime))
+    print("  atime   %s" % format_time(meta.atime))
+    print("  ctime   %s" % format_time(meta.ctime))
+    return 0
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.command == "identify":
         return _identify(args)
     if args.command == "hash":
         return _hash(args)
+    if args.command == "meta":
+        return _meta(args)
     return 1

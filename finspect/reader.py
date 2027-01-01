@@ -45,7 +45,8 @@ def _stat(target):
         raise UnreadableError("cannot stat %s: %s" % (target, exc.strerror or exc))
 
 
-def _regular_file(path):
+def stat_regular(path):
+    """Stat `path`, refusing anything that is not a regular file."""
     target = Path(path).expanduser()
     info = _stat(target)
     if stat.S_ISDIR(info.st_mode):
@@ -57,7 +58,7 @@ def _regular_file(path):
 
 def read_head(path, size=HEAD_SIZE):
     """Return the first `size` bytes of `path` plus its real size on disk."""
-    target, info = _regular_file(path)
+    target, info = stat_regular(path)
     try:
         with target.open("rb") as handle:
             data = handle.read(size)
@@ -71,7 +72,7 @@ def read_head(path, size=HEAD_SIZE):
 @contextmanager
 def open_regular(path):
     """Open `path` for a full read, refusing anything that is not a regular file."""
-    target, _info = _regular_file(path)
+    target, _info = stat_regular(path)
     try:
         handle = target.open("rb")
     except PermissionError:

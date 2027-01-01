@@ -38,6 +38,24 @@ $ python3 -m finspect hash /bin/ls
   sha256  f32928d242847a04a474f71e23e65e6e35414cd7fc2cf29aaba12e6b39a26442
 ```
 
+`meta` reports the filesystem's account of a file: size, blocks actually used, mode both
+as octal and as `ls -l` prints it, owner, inode, and the three timestamps with their UTC
+offsets. A file with holes is called out, because that is the difference between a 8 MB file
+and 4 KB of disk.
+
+```
+$ python3 -m finspect meta /bin/ls
+/bin/ls
+  size    138216 bytes (135.0 KiB)
+  on disk 139264 bytes
+  mode    0755 -rwxr-xr-x
+  owner   root:root (0:0)
+  inode   3451 on device 65024, 1 link
+  mtime   2026-08-25 18:12:51 +0300
+  atime   2026-12-31 22:41:05 +0200
+  ctime   2026-12-31 22:40:55 +0200
+```
+
 `--algo sha256` takes one algorithm instead of both. Exit codes: 0 done, 2 not identified,
 1 could not read the file. It is meant to be called from a script as much as by hand.
 
@@ -59,6 +77,19 @@ verify a download, or to cite in a writeup.
 Neither hash says a file is safe. A file can be malicious with a hash nobody has seen before,
 which is the whole reason the next layers exist.
 
+## Timestamps are claims
+
+Everything `meta` prints was said by the filesystem, not by the file. That matters most for
+the timestamps. `mtime` can be set to anything with `touch` and rewritten again with a hex
+editor on the raw inode, which is exactly what timestomping does to make a dropped file look
+old. `ctime` cannot be set by hand, but it records when the inode last changed, not when the
+content was written, so an attacker who renames or re-permissions a file updates it. `atime`
+is often switched off or relaxed (`relatime`), so a file that shows no read may still have
+been read.
+
+The same caution runs through the rest: an owner field is an id the kernel checks, not a
+person, and a mode can be anything the last writer chose. Useful facts, none of them proof.
+
 ## Where it can be wrong
 
 - ZIP is a container. DOCX, APK, JAR and EPUB are all ZIPs and this says ZIP, which is true
@@ -77,7 +108,7 @@ which is the whole reason the next layers exist.
 | --- | --- |
 | 1 | head reading, signature table, `identify` (done, 30 Dec) |
 | 2 | MD5 and SHA256, streamed so file size does not matter (done, 31 Dec) |
-| 3 | metadata: timestamps, mode, owner, size on disk |
+| 3 | metadata: timestamps, mode, owner, size on disk (done, 1 Jan) |
 | 4 | strings: ASCII and UTF-16LE, minimum length, offsets |
 | 5 | entropy: whole file and per block, to spot packed or encrypted content |
 | 6 | one JSON report carrying everything above |
@@ -89,7 +120,7 @@ The dates are the plan, not a promise. A day that slips moves the rest.
 
 ```
 $ python3 -m unittest discover -s tests -t .
-Ran 42 tests in 0.45s
+Ran 54 tests in 0.45s
 OK
 ```
 
