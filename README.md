@@ -56,6 +56,20 @@ $ python3 -m finspect meta /bin/ls
   ctime   2026-12-31 22:40:55 +0200
 ```
 
+`strings` prints printable runs with the offset they start at, ASCII and UTF-16LE in one
+pass. Offsets are hex so they line up with a hex editor or a disassembler.
+
+```
+$ python3 -m finspect strings /bin/ls --min 10 | head -3
+00000318  /lib64/ld-linux-x86-64.so.2
+00000f89  __cxa_finalize
+00000f98  __libc_start_main
+```
+
+It reads in 1 MB blocks, and a run that straddles a block boundary is held back and
+rescanned with the next one, so the offset it reports is the offset in the file. A 117 MB
+shared object takes about four seconds.
+
 `--algo sha256` takes one algorithm instead of both. Exit codes: 0 done, 2 not identified,
 1 could not read the file. It is meant to be called from a script as much as by hand.
 
@@ -90,6 +104,20 @@ been read.
 The same caution runs through the rest: an owner field is an id the kernel checks, not a
 person, and a mode can be anything the last writer chose. Useful facts, none of them proof.
 
+## What a string proves
+
+A string is a lead, not behaviour. `http://` in a binary may sit in code that never runs, in
+a dead branch, or in a comment a linker kept; equally, a binary that reaches the network
+without ever naming a host is telling you it builds the name at runtime. Strings are where
+an investigation starts.
+
+UTF-16LE matters because Windows binaries carry wide strings, and a plain ASCII pass walks
+straight past them. This reads both, on one pass, and only on the pair grid: a UTF-16 string
+that starts on an odd byte offset is not a string, it is a coincidence.
+
+What strings cannot do is see into a packed file. A binary with no strings and no imports is
+not a clean binary, it is usually a compressed one, which is what entropy is for next.
+
 ## Where it can be wrong
 
 - ZIP is a container. DOCX, APK, JAR and EPUB are all ZIPs and this says ZIP, which is true
@@ -109,7 +137,7 @@ person, and a mode can be anything the last writer chose. Useful facts, none of 
 | 1 | head reading, signature table, `identify` (done, 30 Dec) |
 | 2 | MD5 and SHA256, streamed so file size does not matter (done, 31 Dec) |
 | 3 | metadata: timestamps, mode, owner, size on disk (done, 1 Jan) |
-| 4 | strings: ASCII and UTF-16LE, minimum length, offsets |
+| 4 | strings: ASCII and UTF-16LE, minimum length, offsets (done, 2 Jan) |
 | 5 | entropy: whole file and per block, to spot packed or encrypted content |
 | 6 | one JSON report carrying everything above |
 | 7 | error handling pass, README finished, v1.0 |
@@ -120,7 +148,7 @@ The dates are the plan, not a promise. A day that slips moves the rest.
 
 ```
 $ python3 -m unittest discover -s tests -t .
-Ran 54 tests in 0.45s
+Ran 67 tests in 0.49s
 OK
 ```
 

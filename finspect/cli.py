@@ -5,6 +5,7 @@ import sys
 
 from .hashing import ALGORITHMS, hash_file
 from .metadata import describe_blocks, format_time, human_size, read_metadata
+from .strings import extract
 from .reader import InspectError, read_head
 from .signatures import identify
 
@@ -29,6 +30,13 @@ def build_parser():
     )
     info = commands.add_parser("meta", help="what the filesystem says about a file")
     info.add_argument("path", help="file to look at")
+
+    text = commands.add_parser("strings", help="printable runs, with their offsets")
+    text.add_argument("path", help="file to read")
+    text.add_argument("--min", type=int, default=4, metavar="N",
+                      help="shortest run to report, default 4")
+    text.add_argument("--encoding", default="both",
+                      help="ascii, utf16le or both, default both")
     return parser
 
 
@@ -99,6 +107,33 @@ def _meta(args):
     return 0
 
 
+def _strings(args):
+    if args.min < 1:
+        print("finspect: --min must be at least 1", file=sys.stderr)
+        return 1
+
+    if args.encoding == "both":
+        encodings = ("ascii", "utf16le")
+    elif args.encoding in ("ascii", "utf16le"):
+        encodings = (args.encoding,)
+    else:
+        print("finspect: unknown encoding: %s" % args.encoding, file=sys.stderr)
+        return 1
+
+    try:
+        for offset, text in extract(args.path, min_length=args.min, encodings=encodings):
+            print("%08x  %s" % (offset, text))
+    except ValueError as exc:
+        print("finspect: %s" % exc, file=sys.stderr)
+        return 1
+    except InspectError as exc:
+        print("finspect: %s" % exc, file=sys.stderr)
+        return 1
+    except BrokenPipeError:
+        return 0
+    return 0
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.command == "identify":
@@ -107,4 +142,6 @@ def main(argv=None):
         return _hash(args)
     if args.command == "meta":
         return _meta(args)
+    if args.command == "strings":
+        return _strings(args)
     return 1

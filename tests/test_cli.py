@@ -79,6 +79,18 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("is a directory", result.stderr)
 
+    def test_strings_prints_offset_and_text(self):
+        path = self.write("s.bin", b"\x00\x01" + b"a string here" + b"\x00")
+        result = run("strings", str(path), "--min", "6")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("00000002  a string here", result.stdout)
+
+    def test_strings_rejects_a_bad_minimum(self):
+        path = self.write("s.bin", b"abc")
+        result = run("strings", str(path), "--min", "0")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("--min must be at least 1", result.stderr)
+
     def test_directory_exits_one(self):
         result = run("identify", str(self.dir))
         self.assertEqual(result.returncode, 1)
